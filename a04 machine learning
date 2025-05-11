@@ -1,0 +1,84 @@
+Linear Regression - Data
+●	Advertising dataset
+○	This data expresses sales according to the type of
+advertisement and the size of the cost .
+○	The dataset contains 200 rows of 3 features [ TV , Radio , Newspaper] and target variable [Sales].
+
+●	Advertising folder in the Drive
+
+ 
+
+
+
+1.	Read data
+2.	Impute data:
+a.	if any value is null, empty or a blank space (“ ”), replace it with the most common
+value in its column
+3.	Repeat 10 times
+a.	Randomly divide data in train (75%) and test (25%)
+b.	Train Linear Regression with train data to predict “Sales”
+i.	without using “ID” within the model
+c.	Make predictions over the test data
+d.	Calculate (and store) Metrics:
+i.	Mean Absolute Error
+ii.	Mean Squared Error
+iii.	Mean Absolute Percentage Error
+4.	Plot the coefficient of the models obtained in the last repetition
+5.	Print results of the 10 executions, averaged ones and standard deviations
+ 
+
+
+
+6.	Identify the 10 most profitable campaigns. Those with higher relation Sales/Invest
+7.	Identify the 10 most “surprising” campaigns:
+a.	The 5 with higher difference (in positive) between actual and predicted sales
+b.	The 5 with higher difference (in negative) between actual and predicted sales
+8.	Giving a total budget of 50.000$ and in steps of 5.000$, use
+the model to identify the optimal way to distribute the invest
+a.	Each medium have to have minimum of 5.000$ invest. For example:
+i.	Option 1 → 5.000$ in TV, 5.000$ in Radio, 40.000$ in Newspaper
+ii.	Option 2 → 5.000$ in TV, 10.000$ in Radio, 35.000$ in Newspaper
+iii.	…
+iv.	Option x → 40.000$ in TV, 5.000$ in Radio, 5.000$ in Newspaper
+b.	keep in mind units are in 1000$
+ 
+Decision Tree - Data
+
+●	The loan approval dataset is a collection of financial records and associated information used to determine the eligibility of individuals or organizations for obtaining loans from a lending institution. It includes various factors such as cibil score, income, employment status, loan term, loan amount, assets value, and loan status. This dataset is commonly used in machine learning and data analysis to develop models and algorithms that predict the likelihood of loan approval based on the given features.
+
+●	loan_approval_dataset folder in the Drive
+ 
+
+
+
+1.	Read data
+2.	Impute data:
+a.	if any value is null, empty or a blank space (“ ”), replace it with the most common
+value in its column
+3.	Repeat 10 times
+a.	Randomly divide data in train (75%) and test (25%)
+b.	Train Decision Tree model over train data, limited to maximum depth of 5
+i.	without using “loan_id” within the model
+c.	Make predictions over the test data
+d.	Calculate (and store) Metrics:
+i.	Overall accuracy
+ii.	Accuracy per each one of the classes
+iii.	Accuracy considering only “Graduates” vs “Not Graduates”
+iv.	Accuracy considering only “Self employed” and “Not self emplyed”
+4.	Plot the last tree obtained and identify (with code), the 5 most relevant columns
+5.	Print a table with results of the 10 executions and an “average”
+row
+ 
+
+
+
+6.	Generate a graphical representation on percentages of actual and predicted values of the model per number of dependents
+7.	Identify (if any) clients with rejected loans such as if would change from Not graduated to Graduated would have had approved loan.
+8.	For each client with rejected loan, identify the needed income (if any) to get an approval
+9.	For each client with approved loan, identify the maximum loan amount (if any) he could have asked and still have a positive response
+ 
+Files
+
+Colab template with (basic) structure of the assignment.
+
+Datasets to be used located within the “data”
