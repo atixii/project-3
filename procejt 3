@@ -1,0 +1,793 @@
+
+#Intelligent Systems - Assignment 3
+
+- Member Names: Ahmet Süha Atici, Leonid Oliinyk.
+- Assignment: Implement and compare local search algorithms (SHC, RRHC, SRRHC, BS) to optimize antenna placement.
+- Time spent in the assignment: 10 hours total.
+- Proportion of effort done by members of the group: each member contributed 50% of effort.
+- Doubts and difficulties that arose during the realization: correctly implementing the logic for each local search variant (especially Beam Search successor selection and the random state generation for restart methods), debugging issues, interpreting the performance differences between the algorithms.
+- Use of AI: AI was used to clarify the assignment's problem description, understand given R code, and help with commenting the implemented functions.
+
+---
+
+**General instructions**
+ 1. If you use a function of a certain library, do not forget to include the corresponding command to install or load the library
+ 2. Do not forget to comment on the code, especially those non-trivial commands (part of the rating depends on the cleaning of the code)
+ 3. It is strongly recommended to test any implemented function in order to    check for its proper operation
+
+---
+
+ **Submission**
+- Print the notebook in a PDF file with all the sections expanded and all the cells executed, in a way all the code can be seen, and all the results are shown.
+- Save the notebook as ipynb file.
+- Submit both files into ALUD (not in a zip file)
+
+---
+
+**Evaluation**
+- Total Evaluation - 15%.
+  - Correct and error-free execution
+  - Efficiency and cleanness of the code
+  - Documentation of the code and analysis of results
+# PLEASE, INCLUDE HERE IF YOU USE ANY ADDITIONAL LIBRARY
+library(glue)
+# Search methods
+
+🛑 (you don't have to modify here, just run)
+## Expansion of a Node and Show path to a node
+expand.node = function(node, problem){
+  newnodes = list()
+  actions.possible = problem$actions.possible
+  for (i in 1:nrow(actions.possible)){
+    action = actions.possible[i, ]
+    state = node$state
+    if (is.applicable(state,action,problem)){
+      newnode = list()
+      newnode$parent  = node
+      newnode$parent$parent = NULL
+      newnode$state   = effect(state,action,problem)
+      newnode$actions = rbind(node$actions,action)
+      newnode$depth   = node$depth+1
+      newnode$cost    = node$cost+get.cost(actions.possible[i,],state)
+      newnode$evaluation = get.evaluation(newnode$state,problem)
+      newnodes        = append(newnodes,list(newnode))
+    }
+  }
+  return(newnodes)
+}
+to.string = function (state){
+    print(state)
+}
+show.path = function(problem,result){
+  current = problem$state.initial
+  to.string(current)
+  for (i in 1:nrow(result$final.state$actions)){
+    print(glue(""))
+    print(glue("Action taken: {result$final$actions[i,]}"))
+    current = effect(current, result$final$actions[i,],problem)
+    to.string(current)
+  }
+}
+## BFS.gs - Breadth First Search with Graph Search
+BFS.gs = function(problem, count.limit = 100){
+  result = list(method = "BFS-GS", final.state = c(),status = "",
+                max.frontier = 0, max.depth = 0, iterations = 0)
+
+ # (step 1) Initialization of the frontier and the expanded list
+  node = list(parent=c(), state=problem$state.initial, actions=c(), depth=0, cost=0)
+  frontier = list(node)
+  expanded = list()
+
+  count = 1
+
+  while (TRUE){
+    if (length(frontier)==0){result$status = "No nodes in the frontier. No solution possible.";break}
+    if (count==count.limit){result$status = "Maximum number of iterations reached";break}
+
+    # (step 2) Extraction of the first node and inclusion on expanded list
+    firstnode = frontier[[1]];
+    frontier[[1]] = NULL
+    expanded = append(expanded,list(firstnode))
+
+    # (step 3) Check if final state
+    if (is.final.state(firstnode$state,problem)){result$status = "Solution Found"; break}
+
+    # (step 4) Expansion of the node
+    newnodes = expand.node(firstnode, problem)
+
+    # (step 5) Inclusion in the frontier of those nodes not expanded
+    if (length(newnodes)>0){
+      for (i in 1:length(newnodes)){
+        newnode = newnodes[[i]]
+        if (!any(sapply(frontier,function (x) identical(x$state,newnode$state)))){
+          if (!any(sapply(expanded,function (x) identical(x$state,newnode$state)))){
+              frontier = append(frontier,list(newnode))
+          }
+        }
+      }
+    }
+
+    result$max.frontier = max(result$max.frontier,length(frontier))
+    result$max.depth = max(result$max.depth,firstnode$depth)
+    result$iterations = count
+
+    count = count+1
+  }
+  result$final.state = firstnode
+  return(result)
+}
+## Greedy Best First Search (GBFS) method
+
+
+GBFS = function(problem,count.limit=100){
+  result = list(method = "GBFS", final.state = c(),status = "",
+                max.frontier = 0, max.depth = 0, iterations = 0)
+
+ # (step 1) Initialization of the frontier
+  node = list(parent=c(), state=problem$state.initial, actions=c(), depth=0, cost=0,
+              evaluation = get.evaluation(problem$state.initial,problem))
+  frontier = list(node)
+
+  count = 1
+
+  while (TRUE){
+    if (length(frontier)==0){result$status = "No nodes in the frontier. No solution possible.";break}
+    if (count==count.limit){result$status = "Maximum number of iterations reached";break}
+
+    # (step 2) Extraction of the first node
+    firstnode = frontier[[1]];
+    frontier[[1]] = NULL
+
+    # (step 3) Check if final state
+    if (is.final.state(firstnode$state,problem)){result$status="Solution Found";break}
+
+    # (step 4) Expansion of the node
+    newnodes = expand.node(firstnode, problem)
+
+    # (step 5) Inclusion of the successors in the frontier
+    frontier = c(frontier,newnodes)
+
+    # (step 6) Reorder frontier according with Evaluation
+    frontier = frontier[order(sapply(frontier,function (x) x$evaluation))]
+
+    result$max.frontier = max(result$max.frontier,length(frontier))
+    result$max.depth = max(result$max.depth,firstnode$depth)
+    result$iterations = count
+
+    count = count+1
+  }
+
+  result$final.state = firstnode
+  return(result)
+}
+## Hill Climber
+HC = function(problem, count.limit=100, trace = FALSE){
+  result = list(method = "HC", final.state = c(),status = "",
+                max.frontier = 0, max.depth = 0, iterations = 0)
+ # (step 1) Initialization of the frontier
+  node = list(parent=c(), state=problem$state.initial, actions=c(), depth=0, cost=0,
+              evaluation = get.evaluation(problem$state.initial, problem))
+  frontier = list(node)
+
+  count = 1
+
+  while (TRUE){
+    if (length(frontier)==0){result$status = "No nodes in the frontier. No solution possible.";break}
+    if (count==count.limit){result$status = "Maximum number of iterations reached";break}
+
+    # (step 2) Extraction of the first (and only) node
+    firstnode = frontier[[1]];
+    frontier[[1]] = NULL
+    if (trace){print(glue("Node extracted with evaluation = {firstnode$evaluation}"))}
+
+    # (step 3) Check if final state (usually not)
+    if (is.final.state(firstnode$state,problem)){result$status="Solution Found";break}
+
+    # (step 4) Expansion of the node
+    newnodes = expand.node(firstnode, problem)
+
+    # (step 5) Reorder the new generated nodes to get the first (best)
+    newnodes = newnodes[order(sapply(newnodes,function (x) x$evaluation))]
+    newnode = newnodes[[1]]
+
+    # (step 6) Check if the newnode is better than the actual (firstonde)
+    #print(glue("The current node is {firstnode$evaluation}, the best successor is {newnode$evaluation}"))
+    if (firstnode$evaluation > newnode$evaluation){
+      if (trace){print(glue("\t New Node generated with evaluation = {newnode$evaluation}"))}
+      frontier = list(newnode)
+    } else{
+      if (trace){print(glue("\t Local Optimum Found"))}
+      result$status="Local Optimum Found";break
+    }
+
+    result$max.frontier = max(result$max.frontier,length(frontier))
+    result$max.depth = max(result$max.depth,firstnode$depth)
+    result$iterations = count
+
+    count = count+1
+  }
+  result$final.state = firstnode
+  return(result)
+}
+# Problem Formulation
+
+🛑 (you don't have to modify here, just run)
+initialize.problem <- function(filename) {
+  lines <- readLines(filename)
+  first_line <- strsplit(lines[1], " ")[[1]]
+
+  num_antennas <- as.numeric(first_line[1])
+  radio <- as.numeric(first_line[2])
+
+  coord_lines <- lines[-1]
+  positions <- do.call(rbind, lapply(coord_lines, function(line) {
+    vals <- strsplit(line, " ")[[1]]
+    c(as.numeric(vals[1]), as.numeric(vals[2]))
+  }))
+
+  problem <- list()
+  problem$name         <- paste0("Antenna Coverage - [", filename, "]")
+  problem$num_antennas <- num_antennas
+  problem$radio        <- radio
+  problem$positions    <- positions
+
+  initial_state <- rep(positions[1, ], num_antennas)
+  problem$state.initial <- initial_state
+
+  action_list <- c()
+  for (antena in seq_len(num_antennas)) {
+    action_list <- c(action_list,
+                     paste0("CambiarLocalizacion-", antena),
+                     paste0("CambiarLocalizacion-", antena),
+                     paste0("CambiarLocalizacion-", antena))
+  }
+
+  problem$actions.possible <- data.frame(action = action_list, stringsAsFactors = FALSE)
+
+  return(problem)
+}
+initialize.problem("antennas_1.txt")$state.initial
+initialize.problem("antennas_1.txt")$actions.possible
+is.applicable <- function(state, action, problem) {
+  return(TRUE)
+}
+
+effect <- function(state, action, problem) {
+  result <- state
+
+  parts <- strsplit(action, "-")[[1]]
+  antena_index <- as.numeric(parts[2])
+
+  punto_index <- sample(nrow(problem$positions), 1)
+
+  new_x <- problem$positions[punto_index, 1]
+  new_y <- problem$positions[punto_index, 2]
+
+  x_pos_in_state <- (antena_index - 1) * 2 + 1
+  y_pos_in_state <- (antena_index - 1) * 2 + 2
+
+  result[x_pos_in_state] <- new_x
+  result[y_pos_in_state] <- new_y
+
+  return(result)
+}
+
+is.final.state <- function(state, final_state, problem) {
+  return(FALSE)
+}
+to.string <- function(state, problem) {
+  num_antennas <- problem$num_antennas
+  txt <- ""
+  for (i in seq_len(num_antennas)) {
+    x_pos <- state[(2 * (i - 1) + 1)]
+    y_pos <- state[(2 * (i - 1) + 2)]
+    txt <- paste0(txt, "Antena ", i, ": (", x_pos, ", ", y_pos, ")  ")
+  }
+  return(txt)
+}
+get.cost <- function(action, state, problem) {
+  return(1)
+}
+get.evaluation <- function(state, problem) {
+  num_antennas <- problem$num_antennas
+  radio <- problem$radio
+  puntos <- problem$positions
+
+  cubierto <- rep(FALSE, nrow(puntos))
+
+  for (i in seq_len(num_antennas)) {
+    x_ant <- state[(2 * (i - 1) + 1)]
+    y_ant <- state[(2 * (i - 1) + 2)]
+
+    distancias <- sqrt((puntos[,1] - x_ant)^2 + (puntos[,2] - y_ant)^2)
+    cubierto[distancias <= radio] <- TRUE
+  }
+
+  return(sum(!cubierto))
+}
+plot.state <- function(state, problem) {
+  x_coords <- problem$positions[, 1]
+  y_coords <- problem$positions[, 2]
+
+  plot(x_coords, y_coords,
+       xlab = "X", ylab = "Y",pch = 19, col = "black",cex = 1.2)
+
+  for (i in seq_len(problem$num_antennas)) {
+    x_ant <- state[2*(i-1) + 1]
+    y_ant <- state[2*(i-1) + 2]
+    points(x_ant, y_ant,pch = 21,col = "black", bg  = "red",cex = 3)
+    symbols(x_ant, y_ant,circles = problem$radio,inches = FALSE,add = TRUE,fg = "red",lwd= 3)
+  }
+}
+
+# Solving and comparison
+
+🚨 (You are asked for modifications here)
+#This code is just to you to see the formulation is ok!
+problem = initialize.problem("antennas_1.txt")
+res = HC(problem, count.limit=1000, trace = TRUE)
+
+to.string(problem$state.initial,problem)
+to.string(res$final.state$state,problem)
+
+plot.state(res$final.state$state,problem)
+res
+## Algorithms
+### Stochastic Hill-Climbing
+SHC = function(problem, count.limit = 100){
+  # max.frontier = 1 because frontier only holds the current node
+  result = list(method = "SHC", final.state = c(), status = "",
+                max.frontier = 1, max.depth = 0, iterations = 0)
+
+  # create the initial node from the problem's starting state
+  initial_evaluation = get.evaluation(problem$state.initial, problem)
+  currentNode = list(parent = c(),
+                     state = problem$state.initial,
+                     actions = c(),
+                     depth = 0,
+                     cost = 0,
+                     evaluation = initial_evaluation)
+  count = 1
+
+  while (TRUE) {
+    # check termination conditions
+    if (count == count.limit) {
+      result$status = "Maximum number of iterations reached"
+      break
+    }
+
+    result$max.depth = max(result$max.depth, currentNode$depth)
+    result$iterations = count
+
+    # generate all possible successor nodes from the current node
+    newnodes = expand.node(currentNode, problem)
+
+    # find successors whose evaluation is strictly lower (better for minimization)
+    better_successors = list()
+    if (length(newnodes) > 0) {
+      for (i in 1:length(newnodes)) {
+        if (newnodes[[i]]$evaluation < currentNode$evaluation) {
+          better_successors = append(better_successors, list(newnodes[[i]]))
+        }
+      }
+    }
+
+    # select next state
+    if (length(better_successors) == 0){
+      # we are at a local optimum or plateau
+      result$status = "Local optimum found"
+      break
+    } else {
+      # randomly select one node from the list of strictly better successors
+      selected_successor = sample(better_successors, 1)[[1]]
+      currentNode = selected_successor
+    }
+
+    count = count + 1
+  }
+
+  result$final.state = currentNode
+  return(result)
+}
+
+res1 = SHC(problem, count.limit = 100)
+plot.state(res1$final.state$state, problem)
+res1
+### Random Restart Hill-Climbing
+RRHC = function(problem, restarts, count.limit = 100){
+  # record the start time to calculate total runtime
+  start_time = proc.time()
+
+  best_solution_overall = NULL
+  best_run_report = "No solution found"
+
+  for (r in 1:restarts) {
+    # generate a new random initial state for this restart
+    num_antennas = problem$num_antennas
+    positions = problem$positions
+    num_positions = nrow(positions)
+
+    # pre-allocate state vector
+    random_initial_state = numeric(num_antennas * 2)
+
+    # assign a random position to each antenna
+    for (i in 1:num_antennas) {
+      random_pos_index = sample(1:num_positions, 1)
+      x_pos = positions[random_pos_index, 1]
+      y_pos = positions[random_pos_index, 2]
+      state_index_x = (i - 1) * 2 + 1
+      state_index_y = (i - 1) * 2 + 2
+      random_initial_state[state_index_x] = x_pos
+      random_initial_state[state_index_y] = y_pos
+    }
+
+    # create a temporary problem object with the new random state (to avoid modifying the original problem)
+    temporary_problem = problem
+    temporary_problem$state.initial = random_initial_state
+
+    # run (basic) HC from the random state
+    result_hc = HC(temporary_problem, count.limit)
+
+    # compare the result with the best found so far
+    # check if result_hc$final.state is valid and this is the first run or if the current result is better
+    if (!is.null(result_hc$final.state) && !is.null(result_hc$final.state$evaluation) &&
+        (is.null(best_solution_overall) ||
+         result_hc$final.state$evaluation < best_solution_overall$evaluation)) {
+      best_solution_overall = result_hc$final.state
+      best_run_report = result_hc$status
+    }
+  }
+
+  # calculate total runtime
+  end_time = proc.time()
+  total_runtime = (end_time - start_time)["elapsed"]
+
+  final_result = list()
+  final_result$name = paste0("RRHC-", restarts)
+  final_result$final.state = best_solution_overall
+  final_result$runtime = total_runtime
+  final_result$report = ifelse(is.null(best_solution_overall), "No solution found", best_run_report)
+  return(final_result)
+}
+
+res2 = RRHC(problem, restarts = 30, count.limit = 500)
+plot.state(res2$final.state$state, problem)
+res2
+### Stochastic Random Restart Hill-Climbing
+SRRHC = function(problem, restarts, count.limit = 100){
+  # record the start time to calculate total runtime
+  start_time = proc.time()
+
+  best_solution_overall = NULL
+  best_run_status = "No solution found"
+
+  for (r in 1:restarts) {
+    # generate a new random initial state for this restart
+    num_antennas = problem$num_antennas
+    positions = problem$positions
+    num_positions = nrow(positions)
+
+    # pre-allocate state vector
+    random_initial_state = numeric(num_antennas * 2)
+
+    # assign a random position to each antenna
+    for (i in 1:num_antennas) {
+      random_pos_index = sample(1:num_positions, 1)
+      x_pos = positions[random_pos_index, 1]
+      y_pos = positions[random_pos_index, 2]
+      state_index_x = (i - 1) * 2 + 1
+      state_index_y = (i - 1) * 2 + 2
+      random_initial_state[state_index_x] = x_pos
+      random_initial_state[state_index_y] = y_pos
+    }
+
+    # create a temporary problem object with the new random state (to avoid modifying the original problem)
+    temporary_problem = problem
+    temporary_problem$state.initial = random_initial_state
+
+    # run SHC from the random state
+    result_shc = SHC(temporary_problem, count.limit)
+
+    # compare the result with the best found so far
+    # check if result_shc$final.state is valid and this is the first run or if the current result is better
+    if (!is.null(result_shc$final.state) &&
+        (is.null(best_solution_overall) ||
+         result_shc$final.state$evaluation < best_solution_overall$evaluation)) {
+      best_solution_overall = result_shc$final.state
+      best_run_status = result_shc$status
+    }
+  }
+
+  # calculate total runtime
+  end_time = proc.time()
+  total_runtime = (end_time - start_time)["elapsed"]
+
+  final_result = list()
+  final_result$method = paste0("SRRHC-", restarts)
+  final_result$final.state = best_solution_overall
+  final_result$runtime = total_runtime
+  final_result$status = ifelse(is.null(best_solution_overall), "No solution found", best_run_status)
+  return(final_result)
+}
+res3 = SRRHC(problem, restarts = 30, count.limit = 500)
+plot.state(res3$final.state$state, problem)
+res3
+### Beam Search
+BS = function(problem, beams, count.limit = 100){
+  result = list(method = paste0("BS-", beams), final.state = c(), status = "",
+                max.frontier = 0, max.depth = 0, iterations = 0)
+
+  # initialize the beam
+  current_beams = list()
+  num_antennas = problem$num_antennas
+  positions = problem$positions
+  num_positions = nrow(positions)
+
+  for (b in 1:beams) {
+    # generate a random initial state
+    random_initial_state = numeric(num_antennas * 2)
+    for (i in 1:num_antennas) {
+      random_pos_index = sample(1:num_positions, 1)
+      x_pos = positions[random_pos_index, 1]
+      y_pos = positions[random_pos_index, 2]
+      state_index_x = (i - 1) * 2 + 1
+      state_index_y = (i - 1) * 2 + 2
+      random_initial_state[state_index_x] = x_pos
+      random_initial_state[state_index_y] = y_pos
+    }
+
+    initial_evaluation = get.evaluation(random_initial_state, problem)
+
+    initial_node = list(parent = c(),
+                        state = random_initial_state,
+                        actions = c(),
+                        depth = 0,
+                        cost = 0,
+                        evaluation = initial_evaluation)
+
+    current_beams = append(current_beams, list(initial_node))
+  }
+
+  # initialize the best solution found so far (the best from the initial random beam)
+  evaluations = sapply(current_beams, function(n) n$evaluation)
+  best_node_current = current_beams[[which.min(evaluations)]]
+
+  count = 1
+
+  while (TRUE) {
+    # check termination conditions
+    if (count == count.limit) {
+      result$status = "Maximum number of iterations reached"
+      break
+    }
+
+    result$iterations = count
+
+    # generate all successors for all nodes currently in the beam
+    pooled_successor_nodes = list()
+    current_max_depth = 0
+
+    for (node_current in current_beams) {
+      current_max_depth = max(current_max_depth, node_current$depth)
+
+      # expand the node (use successor_nodes for the immediate result)
+      successor_nodes = expand.node(node_current, problem)
+
+      # add the generated successors to the common pool
+      pooled_successor_nodes = c(pooled_successor_nodes, successor_nodes)
+    }
+
+    result$max.depth = max(result$max.depth, current_max_depth)
+    result$max.frontier = max(result$max.frontier, length(pooled_successor_nodes))
+
+    # check if any successors were generated
+    if (length(pooled_successor_nodes) == 0) {
+      result$status = "No successors generated from current beam"
+      break
+    }
+
+    # select the best beams successors
+    # order all successors by their evaluation (ascending)
+    ordered_indices = order(sapply(pooled_successor_nodes, function(n) n$evaluation))
+    # select the top beams (or fewer if not enough successors were generated)
+    num_to_select = min(beams, length(pooled_successor_nodes))
+    # update the beam for the next iteration
+    current_beams = pooled_successor_nodes[ordered_indices[1:num_to_select]]
+
+    # update the overall best solution found
+    best_in_current_beam = current_beams[[1]]
+    if (best_in_current_beam$evaluation < best_node_current$evaluation) {
+      best_node_current = best_in_current_beam
+    }
+
+    count = count + 1
+  }
+
+  if (result$status == ""){
+      result$status = "Search completed"
+  }
+
+  result$final.state = best_node_current
+  return(result)
+}
+res4 = BS(problem, beams = 10, count.limit = 500)
+plot.state(res4$final.state$state, problem)
+res4
+## Experiments
+***TODO*** delete.
+
+**Experimentation and Analysis**
+
+1.  **Experiment Setup:**
+    * **Coding:** Write a script or functions to automate the runs.
+    * **Loop Structure:**
+        * Outer loop: Iterate through each `antennas_*.txt` file (`problem = initialize.problem(filename)`).
+        * Next loop: Iterate through each algorithm (HC, SHC, RRHC, SRRHC, BS).
+        * Parameter loops (where applicable):
+            * For RRHC/SRRHC: Loop through `restarts = c(5, 15, 30)`.
+            * For BS: Loop through `beams = c(3, 5, 10)`.
+        * Innermost loop: Run the selected algorithm with the chosen parameters 10 times (`for (run in 1:10)`).
+2.  **Data Collection:**
+    * **Coding:** Inside the innermost loop, record:
+        * The evaluation value of the final solution (`result$final.state$evaluation` or similar, depending on how you structure the return).
+        * The runtime (use `system.time()` or `proc.time()`).
+    * Store these results systematically (e.g., in a data frame) along with filename, algorithm name, parameters (restarts/beams), and run number.
+3.  **Analysis and Calculation:**
+    * **Coding:** After all runs, process the collected data. Use functions from `dplyr` or base R aggregates.
+    * For each combination of (file, algorithm, parameters):
+        * Find the best solution (minimum evaluation value across the 10 runs).
+        * Calculate the average solution value (average evaluation across the 10 runs).
+        * Calculate the average runtime across the 10 runs.
+4.  **Documentation:**
+    * **Coding:** Add comments to your new functions explaining the logic.
+    * **Writing:** In the Jupyter Notebook:
+        * Present the results clearly (e.g., using tables).
+        * Compare the algorithms: Which found the best solutions? Which were fastest? How did parameters (`restarts`, `beams`) affect performance?
+        * Justify the results based on algorithm characteristics (e.g., "RRHC found better solutions than basic HC because multiple restarts helped escape local optima found in single runs [cite: 28, 29]").
+
+# TODO I haven't run it, looks too complicated tbh
+
+
+# --- Experiment Setup ---
+
+# Define Experiment Parameters
+problem_files = c("antennas_1.txt", "antennas_2.txt", "antennas_3.txt", "antennas_4.txt", "antennas_5.txt")
+algorithms_to_test = c("HC", "SHC", "RRHC", "SRRHC", "BS")
+restarts_values = c(5, 15, 30) # For RRHC and SRRHC
+beams_values = c(3, 5, 10)    # For BS
+num_runs = 10                 # Number of times to run each configuration
+iteration_limit = 500         # Iteration limit for each algorithm run
+
+# Initialize a data frame to store detailed results
+results_df = data.frame(
+  File = character(),
+  Algorithm = character(),
+  Parameters = character(), # To store restarts or beams value
+  Run = integer(),
+  Evaluation = numeric(),
+  Time = numeric(),
+  Status = character(),
+  stringsAsFactors = FALSE
+)
+
+# --- Run Experiments ---
+
+print("Starting experiments...")
+
+# Loop through each problem file
+for (file in problem_files) {
+  print(paste("Processing file:", file))
+  # Initialize the problem for the current file
+  # Ensure initialize.problem reads the file correctly
+  problem = initialize.problem(file)
+
+  # Loop through each algorithm
+  for (algo in algorithms_to_test) {
+    print(paste("  Testing Algorithm:", algo))
+
+    # --- Handle Parameter Variations ---
+    param_combinations = list("N/A") # Default for HC, SHC
+
+    if (algo == "RRHC" || algo == "SRRHC") {
+      param_combinations = as.list(restarts_values)
+      param_name = "Restarts"
+    } else if (algo == "BS") {
+      param_combinations = as.list(beams_values)
+      param_name = "Beams"
+    }
+
+    # Loop through parameter combinations (if applicable)
+    for (param_value in param_combinations) {
+      param_str = ifelse(is.character(param_value) && param_value == "N/A", "N/A", paste(param_name, "=", param_value))
+      print(paste("    Parameters:", param_str))
+
+      # Loop for the specified number of runs
+      for (run in 1:num_runs) {
+        print(paste("      Run:", run))
+
+        # Measure execution time
+        start_time = proc.time()
+        run_result = NULL # Initialize run_result
+
+        # --- Call the appropriate algorithm function ---
+        if (algo == "HC") {
+          # Assuming HC exists and takes problem and count.limit
+          run_result = HC(problem, count.limit = iteration_limit)
+        } else if (algo == "SHC") {
+          # Assuming SHC exists
+          run_result = SHC(problem, count.limit = iteration_limit)
+        } else if (algo == "RRHC") {
+          # Assuming RRHC exists
+          run_result = RRHC(problem, restarts = param_value, count.limit = iteration_limit)
+        } else if (algo == "SRRHC") {
+          # Assuming SRRHC exists
+          run_result = SRRHC(problem, restarts = param_value, count.limit = iteration_limit)
+        } else if (algo == "BS") {
+          # Assuming BS exists
+          run_result = BS(problem, beams = param_value, count.limit = iteration_limit)
+        }
+
+        end_time = proc.time()
+        elapsed_time = (end_time - start_time)["elapsed"]
+
+        # --- Store Results ---
+        final_eval = NA # Default to NA if result is bad
+        final_status = "Error" # Default status
+
+        # Check if the result and final state seem valid before accessing
+        if (!is.null(run_result) && !is.null(run_result$final.state) && !is.null(run_result$final.state$evaluation)) {
+           final_eval = run_result$final.state$evaluation
+           final_status = run_result$status
+        } else if (!is.null(run_result) && !is.null(run_result$status)) {
+            # Handle cases like RRHC/SRRHC where final.state might be null if no solution ever found
+           final_status = run_result$status
+        }
+
+
+        # Append results for this run to the data frame
+        results_df = rbind(results_df, data.frame(
+          File = file,
+          Algorithm = algo,
+          Parameters = param_str,
+          Run = run,
+          Evaluation = final_eval,
+          Time = elapsed_time,
+          Status = final_status
+        ))
+
+      } # End runs loop
+    } # End parameter loop
+  } # End algorithm loop
+} # End file loop
+
+print("Experiments finished.")
+# --- Analyze and Print Summary Results ---
+
+print("Calculating summary statistics...")
+
+# Remove rows with NA evaluation if any occurred due to errors
+results_df_clean = na.omit(results_df)
+
+# Aggregate results: Calculate Best (Min) Eval, Average Eval, Average Time
+# Using base R aggregate function
+summary_stats = aggregate(cbind(Evaluation, Time) ~ File + Algorithm + Parameters,
+                           data = results_df_clean,
+                           FUN = function(x) c(MinEval = min(x), AvgEval = mean(x), AvgTime = mean(x)))
+
+# The result of aggregate for multiple functions is a matrix in the columns
+# We need to unpack it for better readability (optional but recommended)
+summary_df = data.frame(
+    File = summary_stats$File,
+    Algorithm = summary_stats$Algorithm,
+    Parameters = summary_stats$Parameters,
+    Best_Eval = summary_stats$Evaluation[, "MinEval"], # Extract MinEval
+    Avg_Eval = summary_stats$Evaluation[, "AvgEval"],   # Extract AvgEval
+    Avg_Time = summary_stats$Time[, "AvgTime"]         # Extract AvgTime (Time only had one function applied)
+)
+
+
+# Sort results for better presentation
+summary_df = summary_df[order(summary_df$File, summary_df$Algorithm, summary_df$Parameters), ]
+
+print("--- Summary Results ---")
+print(summary_df)
